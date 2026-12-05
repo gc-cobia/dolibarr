@@ -620,6 +620,10 @@ $tabrowid[DICT_PRODUCT_NATURE] = "rowid";
 $tabrowid[DICT_PRODUCTBATCH_QCSTATUS] = "rowid";
 $tabrowid[DICT_ASSET_DISPOSAL_TYPE] = "rowid";
 
+// Codes of payment modes that Dolibarr looks up by code (direct debit and credit transfer orders, cheque deposits,
+// point of sale, PDF templates...). Changing them breaks these features, so they can't be modified.
+$paymentmodecodesnotmodifiable = array('LIQ', 'CB', 'CHQ', 'VIR', 'PRE');
+
 // Condition to show dictionary in setup page
 $tabcond = array();
 $tabcond[DICT_FORME_JURIDIQUE] = (isModEnabled("societe"));
@@ -777,7 +781,7 @@ if (empty($sortfield)) {
 	//var_dump($sortfield); //var_dump($sortorder);
 }
 
-global $elementList, $sourceList, $localtax_typeList, $type_vatList;  // Used in dictFieldList() below
+global $elementList, $sourceList, $localtax_typeList, $type_vatList, $paymentmodecodesnotmodifiable;  // Used in dictFieldList() below
 
 // Define elementList and sourceList (used for dictionary type of contacts "llx_c_type_contact")
 $elementList = array();
@@ -980,6 +984,17 @@ if (empty($reshook)) {
 		if (GETPOST('actionadd') && $tabname[$id] == "c_actioncomm" && GETPOSTISSET("type") && in_array(GETPOST("type"), array('system', 'systemauto'))) {
 			$ok = 0;
 			setEventMessages($langs->transnoentities('ErrorReservedTypeSystemSystemAuto'), null, 'errors');
+		}
+		if (GETPOST('actionmodify') && $id == DICT_PAIEMENT) {
+			// The edit form shows these codes read-only, check it here too
+			$sql = "SELECT code FROM ".MAIN_DB_PREFIX."c_paiement";
+			$sql .= " WHERE id = ".((int) $rowid)." AND entity = ".((int) getEntity('c_paiement', 0));
+			$resql = $db->query($sql);
+			$objpaymentmode = $resql ? $db->fetch_object($resql) : null;
+			if ($objpaymentmode && in_array($objpaymentmode->code, $paymentmodecodesnotmodifiable) && GETPOST('code') != $objpaymentmode->code) {
+				$ok = 0;
+				setEventMessages($langs->transnoentities('ErrorPaymentModeCodeCantBeModified', $objpaymentmode->code), null, 'errors');
+			}
 		}
 		if (GETPOSTISSET("code")) {
 			if (GETPOST("code") == '0') {
@@ -3058,7 +3073,7 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 	global $langs, $db, $mysoc;
 	global $form, $formother;
 	global $region_id;
-	global $elementList, $sourceList, $localtax_typeList, $type_vatList;
+	global $elementList, $sourceList, $localtax_typeList, $type_vatList, $paymentmodecodesnotmodifiable;
 
 	$formadmin = new FormAdmin($db);
 	$formcompany = new FormCompany($db);
@@ -3209,7 +3224,7 @@ function dictFieldList($fieldlist, $obj = null, $tabname = '', $context = '')
 			print '<td><input type="text" class="flat minwidth75" value="'.price((!empty($obj->{$value}) ? $obj->{$value} : '')).'" name="'. $value .'"></td>';
 		} elseif ($value == 'code' && isset($obj->{$value})) {
 			print '<td>';
-			if ($tabname == 'c_paiement' && in_array($obj->{$value}, array('LIQ', 'CB', 'CHQ', 'VIR'))) {
+			if ($tabname == 'c_paiement' && in_array($obj->{$value}, $paymentmodecodesnotmodifiable)) {
 				// Case of code that should not be modified
 				print '<input type="hidden" class="flat minwidth75 maxwidth100" value="'.(empty($obj->{$value}) ? '' : $obj->{$value}).'" name="'. $value .'">';
 				print $obj->{$value};
